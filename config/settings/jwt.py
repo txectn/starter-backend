@@ -6,30 +6,42 @@ env = environ.Env()
 
 # JWT configuration
 SIMPLE_JWT = {
+    # Token lifetimes
     "ACCESS_TOKEN_LIFETIME": timedelta(
-        days=env.int(
-            "ACCESS_TOKEN_LIFETIME_DAYS",
-            default=1,
+        minutes=env.int(
+            "ACCESS_TOKEN_LIFETIME_MINUTES",
+            default=15,
         ),
     ),
 
     "REFRESH_TOKEN_LIFETIME": timedelta(
         days=env.int(
             "REFRESH_TOKEN_LIFETIME_DAYS",
-            default=1,
+            default=7,
         ),
     ),
 
+    # Refresh-token security
     "ROTATE_REFRESH_TOKENS": env.bool(
         "ROTATE_REFRESH_TOKENS",
-        default=False,
+        default=True,
     ),
 
     "BLACKLIST_AFTER_ROTATION": env.bool(
         "BLACKLIST_AFTER_ROTATION",
-        default=False,
+        default=True,
     ),
 
+    # Password-change revocation
+    "CHECK_REVOKE_TOKEN": env.bool(
+        "CHECK_REVOKE_TOKEN",
+        default=True,
+    ),
+
+    # JWT signing key
+    "SIGNING_KEY": env("JWT_SIGNING_KEY"),
+
+    # Authorization header
     "AUTH_HEADER_TYPES": (
         env.str(
             "AUTH_HEADER_TYPES",
