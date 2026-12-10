@@ -2,7 +2,7 @@
 
 A reusable Django REST Framework backend starter template designed to serve as the foundation for multiple website projects.
 
-It provides a consistent project structure, reusable configurations, and standardized development guidelines to make backend development easier to understand, maintain, and extend.
+It provides a consistent project structure, reusable configurations, and standardized development guidelines to make backend development easier to understand, maintain, and extend. 
 
 ## Features
 
