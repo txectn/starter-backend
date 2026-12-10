@@ -38,7 +38,7 @@ Before getting started, make sure you have the following installed:
 ### Clone the repository
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/txectn/starter-backend.git
 ```
 
 Navigate into the project directory:
