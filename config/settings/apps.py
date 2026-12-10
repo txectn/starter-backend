@@ -1,4 +1,3 @@
-
 from ..admin.UNFOLD import UNFOLD
 
 # Installed apps
