@@ -44,7 +44,7 @@ git clone https://github.com/txectn/starter-backend.git
 Navigate into the project directory:
 
 ```bash
-cd <project-directory>
+cd starter-backend
 ```
 
 ### Create a virtual environment
