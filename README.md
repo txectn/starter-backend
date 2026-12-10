@@ -1,151 +1,173 @@
+# Django Backend Starter Template
 
-# Backend API Documentation
+A reusable Django REST Framework backend starter template designed to serve as the foundation for multiple website projects.
 
-The backend is organized into **18 Django applications**, each responsible for a specific area of the system and its own API endpoints. Here each app's documentation is provided.
+It provides a consistent project structure, reusable configurations, and standardized development guidelines to make backend development easier to understand, maintain, and extend.
 
-## 1. Accounts
+## Features
 
-- **Name:** `accounts`
-
-### 1.1. Authentication
-
-- **Endpoint:** `/api/auth/`
-- **Providers:** Google, Facebook, Clerk (Email OTP).
-- **HTTP Method:** `POST`
-
-#### Request Data Format
-
-**Headers:**
-
-```http
-Authorization: Bearer <provider_token>
-Content-Type: application/json
-```
-
-**Bearer provider_token:** Google authorization code, Facebook authorization code, Clerk session token.
-
-**Request Body:**
-
-```json
-{
-    "provider": "google or facebook or clerk",
-    "device": {
-        "device": "<device_platform>",
-        "browser": "<browser_user_agent>",
-        "operating_system": "<operating_system>"
-    }
-}
-```
-
-#### Request Fields
-
-| Field | Type | Description |
-|---|---|---|
-| `provider` | String | Authentication provider: `google`, `facebook`, `clerk`. |
-| `device` | Object | Contains device information. |
-| `device.device` | String | Device type or platform. |
-| `device.browser` | String | Browser user-agent string. |
-| `device.operating_system` | String | Operating system information. |
-
-#### Response
-
-On successful authentication, the backend returns authentication tokens and user information.
-
-```json
-{
-    "tokens": {
-        "access": "<access_token>",
-        "refresh": "<refresh_token>"
-    },
-    "email": "<user_email>",
-    "first_name": "<first_name>",
-    "last_name": "<last_name>",
-    "new_user": false
-}
-```
-
-#### Response Fields
-
-| Field | Type | Description |
-|---|---|---|
-| `tokens` | Object | Contains authentication tokens. |
-| `tokens.access` | String | JWT access token. |
-| `tokens.refresh` | String | JWT refresh token. |
-| `email` | String | Authenticated user's email address. |
-| `first_name` | String | User's first name. |
-| `last_name` | String | User's last name. |
-| `new_user` | Boolean | Indicates whether the user was newly registered. |
-
-
-#### Testing Instructions
-
-For testing purposes, open the following files:
-
-- `backend/accounts/services/clerk_verification.py`
-- `backend/accounts/services/google.py`
-- `backend/accounts/services/facebook.py`
-
-In each file:
-
-1. Comment out the main authentication code.
-2. Uncomment the temporary test code.
-3. Run the authentication API request using the test credentials. For bearer token use `xxx`.
-
-**Important:** Restore the main authentication code and comment out the test code before deploying to production.
-
+- **Reusable Architecture:** A common foundation for different website backends.
+- **Modular Settings:** Organized Django configuration.
+- **REST API:** Preconfigured Django REST Framework.
+- **JWT Authentication:** SimpleJWT integration.
+- **Database:** Environment-based database configuration.
+- **Caching:** Redis integration.
+- **Background Tasks:** Celery configuration.
+- **Admin Dashboard:** Django Unfold integration.
+- **Static Files:** WhiteNoise integration.
+- **AI Development Guidelines:** Instructions for AI assistants to follow established project patterns and conventions.
 
 ---
 
-### 1.2. Refresh Token
+# Getting Started
 
-- **Endpoint:** `/api/refresh/`
-- **HTTP Method:** `POST`
+## 1. Requirements
 
-#### Request Data Format
+Before getting started, make sure you have the following installed:
 
-**Headers:**
+| Requirement | Purpose |
+|---|---|
+| Python 3.12+ | Backend development |
+| pip | Package installation |
+| PostgreSQL | Primary database |
+| Redis | Caching and Celery message broker |
+| Git | Version control |
 
-```http
-Content-Type: application/json
+## 2. Installation
+
+### Clone the repository
+
+```bash
+git clone <repository-url>
 ```
 
-**Request Body:**
+Navigate into the project directory:
 
-```json
-{
-    "refresh": "<refresh_token>"
-}
+```bash
+cd <project-directory>
 ```
 
-#### Request Fields
+### Create a virtual environment
 
-| Field | Type | Description |
-|---|---|---|
-| `refresh` | String | Refresh token to be used for generating new access and refresh tokens. |
-
-#### Response
-
-On successful token refresh, the backend returns a new access token.
-
-```json
-{
-    "access": "<new_access_token>"
-}
+```bash
+python -m venv venv
 ```
 
-#### Response Fields
+Activate the virtual environment.
 
-| Field | Type | Description |
-|---|---|---|
-| `access` | String | New JWT access token. |
+**Windows (PowerShell):**
+
+```powershell
+.\venv\Scripts\Activate.ps1
+```
+
+**Linux / macOS:**
+
+```bash
+source venv/bin/activate
+```
+
+### Install dependencies
+
+Upgrade pip:
+
+```bash
+python -m pip install --upgrade pip
+```
+
+Install the required packages:
+
+```bash
+pip install -r requirements.txt
+```
+
+## 3. Setup
+
+### Environment variables
+
+Create a `.env` file in the backend root directory.
+
+Configure the required environment variables.
+
+Example:
+
+```env
+# Environment
+ENV=development
+
+# Django
+SECRET_KEY=your-secret-key
+DEBUG=True
+ALLOWED_HOSTS=127.0.0.1,localhost
+
+# Database
+DATABASE_URL=postgresql://username:password@localhost:5432/database_name
+
+# Redis
+CELERY_BROKER_URL=redis://127.0.0.1:6379/0
+REDIS_CACHE_URL=redis://127.0.0.1:6379/1
+
+# CORS
+CORS_ALLOWED_ORIGINS=http://localhost:3000
+CORS_ALLOW_CREDENTIALS=True
+
+# CSRF
+CSRF_TRUSTED_ORIGINS=http://localhost:3000
+
+# JWT
+ACCESS_TOKEN_LIFETIME_DAYS=30
+REFRESH_TOKEN_LIFETIME_DAYS=1
+ROTATE_REFRESH_TOKENS=False
+BLACKLIST_AFTER_ROTATION=False
+AUTH_HEADER_TYPES=Bearer
+```
+
+Replace the example values with your actual configuration.
+
+**Important:** Never commit your `.env` file or expose secret credentials in version control.
+
+### Database migration
+
+Make sure PostgreSQL is running and the configured database exists.
+
+Run migrations:
+
+```bash
+python manage.py migrate
+```
+
+### Create a superuser
+
+```bash
+python manage.py createsuperuser
+```
+
+### Run the development server
+
+```bash
+python manage.py runserver
+```
+
+The backend will be available at:
+
+```text
+http://127.0.0.1:8000/
+```
 
 ---
 
-### 1.3. Logout All
+## AI Development Guidelines
 
-- **Endpoint:** `/api/logout-all/`
-- **HTTP Method:** `POST`
+This repository includes documentation to guide AI assistants in understanding and following the project's established architecture, coding conventions, and development workflow.
 
+The goal is to maintain consistency across implementations so that developers can easily understand, maintain, and extend the codebase.
 
+**Core principle:** AI assistants should follow the project's established patterns instead of introducing unfamiliar approaches without approval.
 
+*Detailed AI development guidelines and workflows will be documented here.*
 
+---
+
+## License
+
+...
