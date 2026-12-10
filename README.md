@@ -284,7 +284,7 @@ Before getting started, make sure you have the following installed:
 | PostgreSQL | Primary database |
 | Redis or Memurai | Caching and Celery message broker |
 | Git | Version control |
-| Docker Desktop (optional) | Running PostgreSQL and Redis in containers |
+| Docker Desktop (optional) | Running the entire application in containers |
 
 Make sure your installed Python version is supported by the project's dependencies.
 
@@ -336,7 +336,106 @@ Install the required packages:
 pip install -r requirements.txt
 ```
 
-## 3. Environment Variables
+## 3. Setup
+
+There are two ways to run the project:
+
+- **Option 1 — Traditional Setup:** Install and run PostgreSQL, Redis/Memurai, Django, and Celery separately.
+- **Option 2 — Docker Setup:** Run the entire application stack using Docker Compose.
+
+Choose one approach according to your development environment.
+
+### Understanding PostgreSQL, Redis and Celery
+
+Before configuring the services, understand their responsibilities.
+
+| Service | Responsibility | Example |
+|---|---|---|
+| PostgreSQL | Permanent data storage | Users, products, orders |
+| Redis database 0 | Celery message broker | Background task messages |
+| Redis database 1 | Django cache | Cached application data |
+| Celery Worker | Executes background tasks | Sending emails, processing tasks |
+| Celery Beat | Schedules recurring tasks | Daily metrics snapshots |
+
+**How they work together:**
+
+1. Django receives an API request and processes the application logic.
+2. Django stores permanent data in PostgreSQL.
+3. When a background task is required, Django sends the task to Celery.
+4. Celery sends the task message to Redis database 0.
+5. A Celery Worker retrieves and executes the task.
+6. Django uses Redis database 1 for caching frequently accessed data.
+7. Celery Beat schedules recurring tasks and sends them to the Celery broker for execution.
+
+Redis database 0 and database 1 are logical databases within the same Redis server, not separate Redis servers.
+
+---
+
+# Option 1: Traditional Setup
+
+In this approach, PostgreSQL and Redis run as separately installed services on your operating system. Django, Celery Worker, and Celery Beat run as local Python processes.
+
+On Windows, you can use Memurai as a Redis-compatible server.
+
+### 1. PostgreSQL Setup
+
+Install PostgreSQL and make sure its service is running.
+
+Create a database using pgAdmin or the PostgreSQL command-line utility.
+
+Connect to PostgreSQL:
+
+```powershell
+psql -U postgres
+```
+
+Create a database:
+
+```sql
+CREATE DATABASE starter_db;
+```
+
+Exit PostgreSQL:
+
+```sql
+\q
+```
+
+Remember your PostgreSQL username, password, and database name. You will need them in your environment configuration.
+
+### 2. Redis Setup
+
+Install Redis on your operating system.
+
+For Windows development, you can use [Memurai](https://www.memurai.com/) as a Redis-compatible server.
+
+Make sure the Redis or Memurai service is running.
+
+The default connection address is:
+
+```text
+127.0.0.1:6379
+```
+
+Check whether the service is reachable:
+
+```powershell
+Test-NetConnection 127.0.0.1 -Port 6379
+```
+
+If you have a compatible Redis CLI installed, you can also test the connection:
+
+```powershell
+redis-cli ping
+```
+
+Expected response:
+
+```text
+PONG
+```
+
+### 3. Environment Variables
 
 Create a `.env` file in the project root directory.
 
@@ -354,7 +453,234 @@ Copy-Item .env.example .env
 cp .env.example .env
 ```
 
-Open the `.env` file and configure the values according to your environment.
+Configure your local PostgreSQL and Redis connection details:
+
+```env
+# Database
+DATABASE_URL=postgresql://postgres:your-password@127.0.0.1:5432/starter_db
+
+# Redis
+CELERY_BROKER_URL=redis://127.0.0.1:6379/0
+REDIS_CACHE_URL=redis://127.0.0.1:6379/1
+```
+
+Keep the remaining Django, CORS, CSRF, and JWT environment variables configured as described in `.env.example`.
+
+### 4. Run Database Migrations
+
+Make sure PostgreSQL is running and the configured database exists.
+
+Run:
+
+```powershell
+python manage.py migrate
+```
+
+### 5. Create a Superuser
+
+```powershell
+python manage.py createsuperuser
+```
+
+### 6. Run Django
+
+Start the development server:
+
+```powershell
+python manage.py runserver
+```
+
+The backend will be available at:
+
+```text
+http://127.0.0.1:8000/
+```
+
+### 7. Run Celery Worker
+
+Open another terminal, activate the virtual environment, and run:
+
+```powershell
+celery -A config worker -l INFO --pool=solo
+```
+
+The Celery Worker retrieves background tasks from Redis and executes them.
+
+The `--pool=solo` option is useful for local Windows development.
+
+### 8. Run Celery Beat
+
+Open another terminal, activate the virtual environment, and run:
+
+```powershell
+celery -A config beat -l INFO
+```
+
+Celery Beat schedules recurring tasks according to the project's `CELERY_BEAT_SCHEDULE` configuration.
+
+**Important:** Celery Worker and Celery Beat are separate processes. Both must be running for scheduled background tasks to be executed.
+
+---
+
+# Option 2: Full Docker Setup
+
+Docker allows you to run the entire application stack in containers without installing PostgreSQL, Redis, or other infrastructure services directly on your operating system.
+
+In this approach, Docker Compose manages:
+
+- PostgreSQL
+- Redis
+- Django
+- Celery Worker
+- Celery Beat
+
+You only need Docker Desktop installed and running.
+
+### 1. Create `Dockerfile`
+
+Create a `Dockerfile` in the project root directory:
+
+```dockerfile
+FROM python:3.14-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+COPY requirements.txt .
+
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r requirements.txt
+
+COPY . .
+
+EXPOSE 8000
+
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000"]
+```
+
+This Dockerfile creates the Python environment, installs dependencies, copies the project files, and starts Django using Gunicorn.
+
+### 2. Create `.dockerignore`
+
+Create a `.dockerignore` file in the project root:
+
+```text
+venv/
+.venv/
+env/
+
+__pycache__/
+*.py[cod]
+
+.git/
+.gitignore
+
+.env
+.env.*
+
+.pytest_cache/
+.mypy_cache/
+
+staticfiles/
+media/
+logs/
+
+*.log
+```
+
+This prevents unnecessary files and local secrets from being copied into the Docker image.
+
+### 3. Create `compose.yaml`
+
+Create a `compose.yaml` file in the project root:
+
+```yaml
+services:
+
+  # PostgreSQL database
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: starter_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d starter_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Redis server
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # Django application
+  web:
+    build: .
+    restart: unless-stopped
+    command: >
+      sh -c "python manage.py migrate &&
+             gunicorn config.wsgi:application --bind 0.0.0.0:8000"
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Celery worker
+  celery_worker:
+    build: .
+    restart: unless-stopped
+    command: celery -A config worker -l INFO
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Celery Beat
+  celery_beat:
+    build: .
+    restart: unless-stopped
+    command: celery -A config beat -l INFO
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+```
+
+The services communicate through Docker's internal network using their service names.
+
+### 4. Configure `.env`
+
+For Docker, PostgreSQL and Redis connection URLs must use their Docker service names instead of `127.0.0.1`.
 
 Example:
 
@@ -369,18 +695,20 @@ ENV=development
 # ==========================================================
 SECRET_KEY=your-django-secret-key
 DEBUG=True
-ALLOWED_HOSTS=127.0.0.1,localhost
+ALLOWED_HOSTS=127.0.0.1,localhost,web
 
 # ==========================================================
 # Database
 # ==========================================================
-DATABASE_URL=postgresql://username:password@localhost:5432/database_name
+POSTGRES_PASSWORD=change-this-password
+
+DATABASE_URL=postgresql://postgres:change-this-password@postgres:5432/starter_db
 
 # ==========================================================
 # Redis
 # ==========================================================
-CELERY_BROKER_URL=redis://127.0.0.1:6379/0
-REDIS_CACHE_URL=redis://127.0.0.1:6379/1
+CELERY_BROKER_URL=redis://redis:6379/0
+REDIS_CACHE_URL=redis://redis:6379/1
 
 # ==========================================================
 # CORS
@@ -408,279 +736,96 @@ CHECK_REVOKE_TOKEN=True
 AUTH_HEADER_TYPES=Bearer
 ```
 
-Replace the example values with your actual configuration.
+Make sure the PostgreSQL password in `POSTGRES_PASSWORD` matches the password in `DATABASE_URL`.
 
-**Important security considerations:**
+Use strong, unique secrets instead of the example values.
 
-- Generate a strong, unique `SECRET_KEY` for Django.
-- Generate a separate strong `JWT_SIGNING_KEY` for JWT signing.
-- Never use example secret values in a real environment.
-- Keep your `.env` file private and never commit it to version control.
-- Set `DEBUG=False` and configure production-specific settings before deployment.
-- Add your frontend's actual origins to the CORS and CSRF settings when necessary.
+### 5. Build and Start All Services
 
-## 4. Database, Redis and Celery Setup
-
-This project uses PostgreSQL for permanent data storage and Redis for caching and background task messaging.
-
-There are two ways to set up these services:
-
-1. Docker: Run PostgreSQL and Redis in containers.
-2. Local installation: Use PostgreSQL and Memurai directly on Windows.
-
-Choose either approach according to your development environment.
-
-### How PostgreSQL, Redis and Celery Work
-
-Each service has a separate responsibility.
-
-| Service | Responsibility | Example |
-|---|---|---|
-| PostgreSQL | Permanent database storage | Users, products, orders |
-| Redis database 0 | Celery message broker | Background task messages |
-| Redis database 1 | Django cache | Cached application data |
-| Celery Worker | Executes background tasks | Sending emails, processing tasks |
-| Celery Beat | Schedules recurring tasks | Daily metrics snapshots |
-
-**How they work together:**
-
-1. Django receives an API request and processes the application logic.
-2. Django saves permanent data in PostgreSQL.
-3. When a background task is required, Django sends the task to Celery.
-4. Celery places the task message in Redis database 0.
-5. A Celery Worker retrieves and executes the task.
-6. Django uses Redis database 1 for caching frequently accessed data.
-7. Celery Beat schedules recurring tasks and sends them to the Celery broker for execution.
-
-Redis database 0 and database 1 are logical databases within the same Redis server, not separate Redis servers.
-
-### Option 1: Docker Setup
-
-Docker allows you to run PostgreSQL and Redis in isolated containers without installing these services directly on your operating system.
-
-#### Create `compose.yaml`
-
-Create a `compose.yaml` file in the project root directory:
-
-```yaml
-services:
-  postgres:
-    image: postgres:17
-    container_name: starter-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: starter_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: change-this-password
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-
-  redis:
-    image: redis:7.4-alpine
-    container_name: starter-redis
-    restart: unless-stopped
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    command: redis-server --appendonly yes
-
-volumes:
-  postgres_data:
-  redis_data:
-```
-
-#### Start PostgreSQL and Redis
-
-Start both services:
+Run:
 
 ```powershell
-docker compose up -d
+docker compose up -d --build
 ```
 
-Check the running containers:
+Docker will build the Django image and start PostgreSQL, Redis, Django, Celery Worker, and Celery Beat.
+
+The Django application will be available at:
+
+```text
+http://localhost:8000/
+```
+
+### 6. Check Running Services
 
 ```powershell
 docker compose ps
 ```
 
-View service logs:
+View logs for all services:
 
 ```powershell
 docker compose logs -f
 ```
 
-Stop the services:
+View logs for a specific service:
+
+```powershell
+docker compose logs -f web
+```
+
+```powershell
+docker compose logs -f celery_worker
+```
+
+```powershell
+docker compose logs -f celery_beat
+```
+
+### 7. Create a Superuser
+
+Run:
+
+```powershell
+docker compose exec web python manage.py createsuperuser
+```
+
+### 8. Stop the Services
+
+Stop the containers:
 
 ```powershell
 docker compose down
 ```
 
-The named Docker volumes preserve database and Redis data when containers are stopped or removed. To remove the volumes and their data as well, use:
+The named volumes preserve PostgreSQL and Redis data.
+
+To remove containers and their stored data:
 
 ```powershell
 docker compose down -v
 ```
 
-**Note:** The example uses PostgreSQL 17 and Redis 7.4. You can change the image versions according to your requirements.
+**Warning:** The `-v` option deletes the persistent database and Redis volumes.
 
-#### Configure `.env`
+---
 
-If Django and Celery run directly on your computer while PostgreSQL and Redis run in Docker, use:
-
-```env
-DATABASE_URL=postgresql://postgres:change-this-password@127.0.0.1:5432/starter_db
-
-CELERY_BROKER_URL=redis://127.0.0.1:6379/0
-REDIS_CACHE_URL=redis://127.0.0.1:6379/1
-```
-
-If Django and Celery also run inside Docker, use the service names instead:
-
-```env
-DATABASE_URL=postgresql://postgres:change-this-password@postgres:5432/starter_db
-
-CELERY_BROKER_URL=redis://redis:6379/0
-REDIS_CACHE_URL=redis://redis:6379/1
-```
-
-Docker containers communicate with each other using their service names over the Docker network.
-
-### Option 2: Local PostgreSQL and Memurai
-
-This approach runs PostgreSQL and Redis-compatible Memurai directly on Windows without Docker.
-
-#### 1. PostgreSQL Setup
-
-Install PostgreSQL and make sure its Windows service is running.
-
-Create a database using pgAdmin or the PostgreSQL command-line utility.
-
-Connect to PostgreSQL:
-
-```powershell
-psql -U postgres
-```
-
-Create a database:
-
-```sql
-CREATE DATABASE starter_db;
-```
-
-Exit PostgreSQL:
-
-```sql
-\q
-```
-
-#### 2. Memurai Setup
-
-Install Memurai and make sure its Windows service is running.
-
-Memurai provides Redis-compatible functionality and can be used as the Redis server for Django caching and Celery messaging.
-
-The default connection address is:
-
-```text
-127.0.0.1:6379
-```
-
-Check whether the Redis-compatible service is reachable:
-
-```powershell
-Test-NetConnection 127.0.0.1 -Port 6379
-```
-
-If you have a compatible Redis CLI installed, you can also test the connection:
-
-```powershell
-redis-cli ping
-```
-
-Expected response:
-
-```text
-PONG
-```
-
-#### 3. Configure `.env`
-
-Use your local PostgreSQL credentials:
-
-```env
-DATABASE_URL=postgresql://postgres:your-password@127.0.0.1:5432/starter_db
-
-CELERY_BROKER_URL=redis://127.0.0.1:6379/0
-REDIS_CACHE_URL=redis://127.0.0.1:6379/1
-```
-
-Replace the username, password and database name according to your local PostgreSQL configuration.
-
-### 5. Run Django and Celery
-
-After completing either setup option, make sure PostgreSQL and Redis are running.
-
-#### Apply database migrations
-
-```powershell
-python manage.py migrate
-```
-
-#### Create a superuser
-
-```powershell
-python manage.py createsuperuser
-```
-
-#### Start the Django development server
-
-```powershell
-python manage.py runserver
-```
-
-The backend will be available at:
-
-```text
-http://127.0.0.1:8000/
-```
-
-#### Start the Celery Worker
-
-Open another terminal, activate the virtual environment and run:
-
-```powershell
-celery -A config worker -l INFO --pool=solo
-```
-
-The worker retrieves background tasks from Redis and executes them.
-
-The `--pool=solo` option is useful for local Windows development.
-
-#### Start Celery Beat
-
-Open another terminal and run:
-
-```powershell
-celery -A config beat -l INFO
-```
-
-Celery Beat schedules recurring tasks according to the project's `CELERY_BEAT_SCHEDULE` configuration.
-
-**Important:** Celery Worker and Celery Beat are separate processes. Both must be running for scheduled background tasks to be executed.
-
-For production deployments, use an appropriate process manager and deployment configuration rather than relying on development terminal commands.
-
-### JWT Token Maintenance
+## JWT Token Maintenance
 
 The SimpleJWT blacklist application stores outstanding and blacklisted refresh tokens in PostgreSQL.
 
 To remove expired token records, run:
 
+**Traditional setup:**
+
 ```powershell
 python manage.py flushexpiredtokens
+```
+
+**Docker setup:**
+
+```powershell
+docker compose exec web python manage.py flushexpiredtokens
 ```
 
 For production environments, schedule this command to run daily.
@@ -691,7 +836,7 @@ For production environments, schedule this command to run daily.
 
 This repository includes documentation to guide AI assistants in understanding and following the project's established architecture, coding conventions, and development workflow.
 
-The goal is to maintain consistency across implementations so developers can easily understand, maintain and extend the codebase.
+The goal is to maintain consistency across implementations so developers can easily understand, maintain, and extend the codebase.
 
 ### Core Principles
 
