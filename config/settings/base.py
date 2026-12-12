@@ -63,3 +63,7 @@ USE_I18N = True
 
 # Time zone support
 USE_TZ = True
+
+# Custom user model
+# AUTH_USER_MODEL = "app_name(change it according to your app name).User" -> for custom user model
+
